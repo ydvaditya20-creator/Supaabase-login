@@ -1,6 +1,6 @@
 // Apne Supabase Project ki Details yahan daalein
 const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const SUPABASE_ANON_KEY = 'sb_publishable_I7KxF_FW8DYpE3K8eb3HaA_50yFmHsG';
 const DUMMY_DOMAIN = '@myschool.local';
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
