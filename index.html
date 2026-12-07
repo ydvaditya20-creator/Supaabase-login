@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Portal - Login & Register</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: linear-gradient(135deg, #1e3a8a, #3b82f6); height: 100vh; display: flex; justify-content: center; align-items: center; }
+    .card { background: #fff; padding: 35px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 100%; max-width: 380px; }
+    .logo { text-align: center; font-size: 24px; font-weight: bold; color: #1e3a8a; margin-bottom: 5px; }
+    .subtitle { text-align: center; color: #64748b; font-size: 14px; margin-bottom: 25px; }
+    input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    input:focus, select:focus { outline: none; border-color: #2563eb; }
+    button { width: 100%; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 12px; transition: 0.2s; }
+    button:hover { background: #1d4ed8; }
+    .links { display: flex; justify-content: space-between; margin-top: 16px; font-size: 13px; }
+    .links span { color: #2563eb; cursor: pointer; font-weight: 500; }
+    .links span:hover { text-decoration: underline; }
+    #msg { margin-top: 15px; text-align: center; font-size: 14px; font-weight: 600; }
+    .notice-box { background: #fef3c7; color: #92400e; padding: 12px; border-radius: 6px; font-size: 13px; line-height: 1.5; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <div class="logo">🏫 Smart School Portal</div>
+  <div class="subtitle" id="form-subtitle">Apni School ID se Login karein</div>
+
+  <!-- LOGIN FORM -->
+  <form id="login-form">
+    <input type="text" id="login-id" placeholder="School ID (e.g. STU101)" required>
+    <input type="password" id="login-pass" placeholder="Password" required>
+    <button type="submit">Login Karein</button>
+    <div class="links">
+      <span onclick="switchTab('register')">+ Naya Account Banayein</span>
+      <span onclick="switchTab('forgot')">Forgot Password?</span>
+    </div>
+  </form>
+
+  <!-- REGISTER FORM -->
+  <form id="register-form" style="display: none;">
+    <input type="text" id="reg-name" placeholder="Poora Naam (Full Name)" required>
+    <input type="text" id="reg-id" placeholder="Custom ID (e.g. STU101 / TCH01)" required>
+    <select id="reg-role" required>
+      <option value="student">Student (Chhatra)</option>
+      <option value="teacher">Teacher (Shikshak)</option>
+    </select>
+    <input type="password" id="reg-pass" placeholder="Password (min 6 characters)" required minlength="6">
+    <button type="submit">Register Karein</button>
+    <div class="links">
+      <span onclick="switchTab('login')">← Wapas Login par jayein</span>
+    </div>
+  </form>
+
+  <!-- FORGOT PASSWORD -->
+  <div id="forgot-form" style="display: none;">
+    <div class="notice-box">
+      <strong>Password Reset Niyam:</strong><br>
+      Security ke liye password reset sirf School Admin dwara kiya jata hai. Kripya apni <b>School ID</b> ke saath School Office mein sampark karein.
+    </div>
+    <div class="links">
+      <span onclick="switchTab('login')">← Wapas Login par jayein</span>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+</div>
+
+<script>
+  const msgEl = document.getElementById('msg');
+
+  function showMsg(text, color = '#1e293b') {
+    msgEl.style.color = color;
+    msgEl.innerText = text;
+  }
+
+  function switchTab(tab) {
+    msgEl.innerText = '';
+    document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
+    document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
+    document.getElementById('forgot-form').style.display = tab === 'forgot' ? 'block' : 'none';
+    
+    const subtitles = {
+      login: 'Apni School ID se Login karein',
+      register: 'Naya Student / Teacher Registration',
+      forgot: 'Password Sahayata'
+    };
+    document.getElementById('form-subtitle').innerText = subtitles[tab];
+  }
+
+  // Register Handler
+  document.getElementById('register-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showMsg('Account banaya ja raha hai...', '#2563eb');
+
+    const fullName = document.getElementById('reg-name').value.trim();
+    const rawId = document.getElementById('reg-id').value.trim().toUpperCase();
+    const role = document.getElementById('reg-role').value;
+    const password = document.getElementById('reg-pass').value;
+
+    const { error } = await supabaseClient.auth.signUp({
+      email: formatToEmail(rawId),
+      password: password,
+      options: {
+        data: { custom_id: rawId, full_name: fullName, role: role }
+      }
+    });
+
+    if (error) {
+      showMsg(error.message.includes('already') ? 'Yeh ID pehle se registered hai!' : error.message, '#dc2626');
+    } else {
+      showMsg('Registration Safal! Ab login karein.', '#16a34a');
+      setTimeout(() => switchTab('login'), 1500);
+    }
+  });
+
+  // Login Handler
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showMsg('Verify ho raha hai...', '#2563eb');
+
+    const rawId = document.getElementById('login-id').value;
+    const password = document.getElementById('login-pass').value;
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: formatToEmail(rawId),
+      password: password
+    });
+
+    if (error) {
+      showMsg('Galat School ID ya Password!', '#dc2626');
+      return;
+    }
+
+    const { data: profile } = await supabaseClient
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .single();
+
+    if (profile.role === 'admin') window.location.href = 'admin-dashboard.html';
+    else if (profile.role === 'teacher') window.location.href = 'teacher-dashboard.html';
+    else window.location.href = 'student-dashboard.html';
+  });
+</script>
+</body>
+</html>
