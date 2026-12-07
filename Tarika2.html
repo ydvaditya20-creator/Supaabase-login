@@ -1,0 +1,101 @@
+Multiple school staff roles (jaise admin, teacher, student, cashier, clerk, transport, maid) add karna bahut hi aasan hai. Iske liye aapko sirf 3 jagah chhota sa update karna hoga:
+1. Database (profiles table ke role rule mein)
+2. Login/Register Page (index.html ke dropdown aur redirect logic mein)
+3. Naye Dashboards (Har role ka alag HTML page aur security guard)
+Neeche step-by-step poora tarika diya gaya hai:
+
+Step 1: Supabase SQL Update (Naye Roles Allow Karne ke Liye)
+
+Supabase ke SQL Editor mein jaakar yeh code run karein. Yeh purane check rule ko hata kar naye roles (cashier, clerk, transport, maid, etc.) ko allow kar dega:
+sql
+-- 1. Purana role restriction hatayein
+alter table public.profiles drop constraint if exists profiles_role_check;
+
+-- 2. Naye sabhi school roles ke saath constraint lagayein
+alter table public.profiles add constraint profiles_role_check 
+check (role in ('student', 'teacher', 'admin', 'cashier', 'clerk', 'transport', 'maid'));
+
+-- 3. (Optional) Kisi bhi staff ko ek click mein koi bhi role dene ka Helper Function
+create or replace function public.assign_role(target_custom_id text, new_role text)
+returns text
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.profiles
+  set role = lower(new_role)
+  where upper(custom_id) = upper(target_custom_id);
+  
+  if found then
+    return 'Success: ' || upper(target_custom_id) || ' is now ' || lower(new_role);
+  else
+    return 'Error: Custom ID not found.';
+  end if;
+end;
+$$;
+Use code with caution.
+(Note: Kisi staff ko role dene ke liye aap SQL Editor mein select assign_role('CSH01', 'cashier'); run kar sakte hain).
+
+Step 2: index.html mein Dropdown aur Redirect Update karein
+
+
+A. Register Form ke <select> mein naye options jodein:
+
+(Security Tip: admin aur cashier jaise sensitive roles ko public register dropdown mein na rakhein, unhe Admin hi assign kare; baki staff options rakh sakte hain):
+html
+<select id="reg-role" required>
+  <option value="student">Student (Chhatra)</option>
+  <option value="teacher">Teacher (Shikshak)</option>
+  <option value="clerk">Clerk / Office Staff</option>
+  <option value="cashier">Cashier (Fees Dept)</option>
+  <option value="transport">Transport Incharge / Driver</option>
+  <option value="maid">Support Staff / Maid</option>
+</select>
+Use code with caution.
+
+B. Login Redirect Logic ko Clean Banayein (if-else ki jagah Object Map):
+
+Jab roles zyada ho jayein, toh if-else likhne ke bajay ek simple mapping object banayein. Apne index.html ke Login Handler mein redirect wale hisse ko isse replace karein:
+javascript
+    // Role ke hisab se Dashboard Page ka naam
+    const roleDashboards = {
+      admin: 'admin-dashboard.html',
+      teacher: 'teacher-dashboard.html',
+      student: 'student-dashboard.html',
+      cashier: 'cashier-dashboard.html',
+      clerk: 'clerk-dashboard.html',
+      transport: 'transport-dashboard.html',
+      maid: 'staff-dashboard.html' // Maid/Support staff ke liye common page
+    };
+
+    const targetPage = roleDashboards[profile.role] || 'student-dashboard.html';
+    window.location.href = targetPage;
+Use code with caution.
+
+Step 3: Har Role ke Dashboard par Security Guard Lagana
+
+Jab aap nayi HTML files banayein (jaise cashier-dashboard.html ya transport-dashboard.html), toh usmein verifyAccess(['...']) ko us role ke hisab se set karein taaki koi dusra user us page ko na khol sake:
+• cashier-dashboard.html mein:javascript
+// Sirf Cashier aur Admin hi khol sakein
+const currentUser = await verifyAccess(['cashier', 'admin']);
+Use code with caution.
+• transport-dashboard.html mein:javascript
+// Sirf Transport aur Admin hi khol sakein
+const currentUser = await verifyAccess(['transport', 'admin']);
+Use code with caution.
+• clerk-dashboard.html mein:javascript
+// Sirf Clerk aur Admin hi khol sakein
+const currentUser = await verifyAccess(['clerk', 'admin']);
+Use code with caution.
+
+Har Role ke Liye Kaunse Features Bana Sakte Hain? (Client Pitch Ideas)
+
+Jab aap yeh project kisi school ko bechenge, toh har dashboard mein unke kaam ka ek-ek chhota form aur table de sakte hain:
+
+Role	Dashboard mein kya kaam hoga?	Supabase Table
+Cashier	Student ID daal kar Fees Receipt generate karega aur pending fees dekhega.	fees_records
+Clerk	Naye admissions ka record, TC (Transfer Certificate), aur document status update karega.	office_records
+Transport	Bus Route, Driver Number, aur Bus Timing update karega (jo Students ko dikhega).	transport_routes
+Maid / Support	Apni Daily Duty Attendance / Cleaning Checklist mark karega aur leave apply karega.	staff_attendance
+
+Aap in naye roles mein se sabse pehle kis role ka dashboard (jaise Cashier ke liye Fees Entry ya Transport ke liye Bus Route) banwana chahte hain?
