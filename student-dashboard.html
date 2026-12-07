@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>Student Dashboard - School Portal</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f1f5f9; }
+    .navbar { background: #2563eb; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; }
+    .logout-btn { background: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    .container { max-width: 800px; margin: 25px auto; padding: 0 20px; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+    .notice-item { border-left: 4px solid #2563eb; background: #f8fafc; padding: 12px 15px; margin-bottom: 12px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<div class="navbar">
+  <div><strong>🎓 Student Portal</strong> | <span id="user-info">Loading...</span></div>
+  <button class="logout-btn" onclick="logoutUser()">Logout</button>
+</div>
+
+<div class="container">
+  <div class="card">
+    <h3>👤 Meri Profile</h3>
+    <p><strong>Naam:</strong> <span id="p-name"></span></p>
+    <p><strong>School ID:</strong> <span id="p-id"></span></p>
+    <p><strong>Role:</strong> Student</p>
+  </div>
+
+  <div class="card">
+    <h3>📢 School Notices & Homework</h3>
+    <div id="notices-list">Loading...</div>
+  </div>
+</div>
+
+<script>
+  async function init() {
+    const profile = await verifyAccess(['student', 'teacher', 'admin']);
+    if (!profile) return;
+
+    document.getElementById('user-info').innerText = profile.custom_id;
+    document.getElementById('p-name').innerText = profile.full_name;
+    document.getElementById('p-id').innerText = profile.custom_id;
+
+    const { data } = await supabaseClient.from('notices').select('*').order('created_at', { ascending: false });
+    document.getElementById('notices-list').innerHTML = data.map(n => `
+      <div class="notice-item">
+        <strong style="font-size:16px; color:#1e3a8a">${n.title}</strong>
+        <p style="margin:6px 0; color:#334155">${n.content}</p>
+        <small style="color:#64748b">By: ${n.posted_by}</small>
+      </div>
+    `).join('') || '<p>Abhi koi naya notice nahi hai.</p>';
+  }
+
+  init();
+</script>
+</body>
+</html>
