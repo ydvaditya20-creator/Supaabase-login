@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>Teacher Dashboard - School Portal</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f1f5f9; }
+    .navbar { background: #0f766e; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; }
+    .logout-btn { background: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    .container { max-width: 800px; margin: 25px auto; padding: 0 20px; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+    input, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 5px; box-sizing: border-box; }
+    .btn-primary { background: #0f766e; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; }
+    .notice-item { border-bottom: 1px solid #e2e8f0; padding: 12px 0; }
+  </style>
+</head>
+<body>
+
+<div class="navbar">
+  <div><strong>👨‍🏫 Teacher Panel</strong> | <span id="user-info">Loading...</span></div>
+  <button class="logout-btn" onclick="logoutUser()">Logout</button>
+</div>
+
+<div class="container">
+  <div class="card">
+    <h3>✍️ Students ke liye Notice / Homework Post Karein</h3>
+    <form id="notice-form">
+      <input type="text" id="notice-title" placeholder="Subject / Title" required>
+      <textarea id="notice-content" rows="3" placeholder="Details likhein..." required></textarea>
+      <button type="submit" class="btn-primary">Post Karein</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>📢 School Notice Board</h3>
+    <div id="notices-list">Loading...</div>
+  </div>
+</div>
+
+<script>
+  let currentUser = null;
+
+  async function init() {
+    currentUser = await verifyAccess(['teacher', 'admin']);
+    if (!currentUser) return;
+    document.getElementById('user-info').innerText = `${currentUser.full_name} (${currentUser.custom_id})`;
+    loadNotices();
+  }
+
+  async function loadNotices() {
+    const { data } = await supabaseClient.from('notices').select('*').order('created_at', { ascending: false });
+    document.getElementById('notices-list').innerHTML = data.map(n => `
+      <div class="notice-item">
+        <strong>${n.title}</strong>
+        <p style="margin:5px 0; color:#334155">${n.content}</p>
+        <small style="color:#64748b">Posted by: ${n.posted_by}</small>
+      </div>
+    `).join('') || '<p>Abhi koi notice nahi hai.</p>';
+  }
+
+  document.getElementById('notice-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await supabaseClient.from('notices').insert([{
+      title: document.getElementById('notice-title').value,
+      content: document.getElementById('notice-content').value,
+      posted_by: `${currentUser.full_name} (Teacher)`
+    }]);
+    e.target.reset();
+    loadNotices();
+  });
+
+  init();
+</script>
+</body>
+</html>
