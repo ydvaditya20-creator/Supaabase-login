@@ -1,0 +1,163 @@
+Alag-alag dashboards (Teacher, Student, Admin) mein data entry aur data dikhane ke liye Role-Based Data Access ka tarika sabse best aur safe hota hai.
+Iska sabse achha real-world example hai: "Student Marks / Exam Result System" ya "Daily Attendance".
+Ismein:
+1. Teacher Dashboard: Teacher kisi bhi student ki ID (STU101) daal kar uske marks enter kar sakta hai.
+2. Student Dashboard: Student ko sirf apne khud ke marks dikhenge (woh kisi dusre student ke marks nahi dekh payega, aur na hi marks badal payega).
+3. Admin Dashboard: Admin poore school ke sabhi students ke marks dekh aur delete kar sakta hai.
+Neeche iska 100% safe aur workable example diya gaya hai:
+
+Step 1: Supabase SQL (Database + Security Rules)
+
+Supabase ke SQL Editor mein yeh code run karein. Ismein student_results table banega aur RLS (Row Level Security) lagayegi ki student sirf apna hi result dekh sake:
+sql
+-- 1. RESULTS TABLE BANAYEIN
+create table public.student_results (
+  id uuid default gen_random_uuid() primary key,
+  student_custom_id text not null, -- Student ki ID (e.g. STU101)
+  subject text not null,           -- Subject (e.g. Math, Science)
+  marks integer not null,          -- Prapt ank (e.g. 85)
+  total_marks integer default 100, -- Kul ank
+  added_by text not null,          -- Kis teacher ne dala
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 2. SECURITY (RLS) CHALU KAREIN
+alter table public.student_results enable row level security;
+
+-- POLICY A: Student sirf APNI Custom ID ka result dekh sake
+create policy "Students can view own results"
+on public.student_results for select
+using (
+  upper(student_custom_id) = (
+    select upper(custom_id) from public.profiles where id = auth.uid()
+  )
+);
+
+-- POLICY B: Teacher aur Admin SABHI ke results dekh sakein
+create policy "Teachers and Admins can view all results"
+on public.student_results for select
+using (
+  exists (
+    select 1 from public.profiles 
+    where id = auth.uid() and role in ('teacher', 'admin')
+  )
+);
+
+-- POLICY C: Sirf Teacher aur Admin hi naya result enter kar sakein
+create policy "Teachers and Admins can insert results"
+on public.student_results for insert
+with check (
+  exists (
+    select 1 from public.profiles 
+    where id = auth.uid() and role in ('teacher', 'admin')
+  )
+);
+Use code with caution.
+
+Step 2: Teacher Dashboard (teacher-dashboard.html mein add karein)
+
+Kaam: Teacher student ki ID, Subject, aur Marks bharega aur data Supabase mein save ho jayega.
+html
+<!-- HTML Form (Teacher ke liye Data Entry) -->
+<div class="card">
+  <h3>📝 Student ke Marks Enter Karein</h3>
+  <form id="marks-form">
+    <input type="text" id="stu-id" placeholder="Student ID (e.g. STU101)" required>
+    <input type="text" id="subject" placeholder="Subject (e.g. Mathematics)" required>
+    <input type="number" id="marks" placeholder="Marks (e.g. 88)" required min="0" max="100">
+    <button type="submit" class="btn-primary">Marks Save Karein</button>
+  </form>
+  <p id="marks-msg" style="font-weight:bold; margin-top:10px;"></p>
+</div>
+
+<script>
+  // Data Entry (INSERT) ka JavaScript Logic
+  document.getElementById('marks-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('marks-msg');
+    msg.innerText = 'Save ho raha hai...';
+
+    const stuId = document.getElementById('stu-id').value.trim().toUpperCase();
+    const subject = document.getElementById('subject').value.trim();
+    const marks = parseInt(document.getElementById('marks').value);
+
+    // Supabase mein data bhejein
+    const { error } = await supabaseClient
+      .from('student_results')
+      .insert([{
+        student_custom_id: stuId,
+        subject: subject,
+        marks: marks,
+        added_by: currentUser.full_name // Logged-in teacher ka naam
+      }]);
+
+    if (error) {
+      msg.style.color = 'red';
+      msg.innerText = 'Error: ' + error.message;
+    } else {
+      msg.style.color = 'green';
+      msg.innerText = `✅ ${stuId} ke ${subject} ke marks save ho gaye!`;
+      e.target.reset(); // Form khaali karein
+    }
+  });
+</script>
+Use code with caution.
+
+Step 3: Student Dashboard (student-dashboard.html mein add karein)
+
+Kaam: Student ko bina kisi extra filter ke sirf uske khud ke marks dikhenge (kyunki Step 1 ki SQL policy backend par hi dusron ka data block kar deti hai).
+html
+<!-- HTML Table (Student ke liye Data Show) -->
+<div class="card">
+  <h3>📊 Mera Exam Result</h3>
+  <table style="width:100%; border-collapse: collapse; text-align: left;">
+    <thead>
+      <tr style="border-bottom: 2px solid #cbd5e1;">
+        <th style="padding:8px;">Subject</th>
+        <th style="padding:8px;">Marks</th>
+        <th style="padding:8px;">Teacher</th>
+      </tr>
+    </thead>
+    <tbody id="my-results-body">
+      <tr><td colspan="3">Loading...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  // Data Show (SELECT) ka JavaScript Logic
+  async function loadStudentResults() {
+    // Supabase automatically sirf logged-in student ka hi data dega (RLS ki wajah se)
+    const { data, error } = await supabaseClient
+      .from('student_results')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    const tbody = document.getElementById('my-results-body');
+
+    if (error || !data || data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" style="padding:8px;">Abhi koi result upload nahi hua hai.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map(row => `
+      <tr style="border-bottom: 1px solid #e2e8f0;">
+        <td style="padding:8px;"><strong>${row.subject}</strong></td>
+        <td style="padding:8px; color:#16a34a; font-weight:bold;">${row.marks} / ${row.total_marks}</td>
+        <td style="padding:8px; color:#64748b;">${row.added_by}</td>
+      </tr>
+    `).join('');
+  }
+
+  // Page load hone par function call karein (init function ke andar)
+  loadStudentResults();
+</script>
+Use code with caution.
+
+Yeh Pattern Har Feature Mein Kaam Karta Hai:
+
+Chaahe aap Fees Management banayein, Attendance banayein, ya Leave Application banayein—har jagah bas 3 rules lagte hain:
+1. Data Entry (insert): Jis role ko entry karni hai, uske dashboard par <form> lagayein aur .insert([...]) chalayein.
+2. Data Show (select): Jisko data dikhana hai, uske dashboard par .select('*') chalayein.
+3. Security (RLS Policy): SQL mein likh dein ki kaun sa role kya dekh (SELECT) sakta hai aur kaun kya daal (INSERT) sakta hai. Isse koi hacker front-end code badal kar bhi kisi dusre ka data nahi chura sakta.
+Aap apne school project mein sabse pehle kaunsa feature (jaise Attendance System, Fees Record, ya Student Leave Application) jodne ki soch rahe hain?
