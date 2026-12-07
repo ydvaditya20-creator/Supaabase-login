@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard - School Portal</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="config.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f1f5f9; }
+    .navbar { background: #1e3a8a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; }
+    .logout-btn { background: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    .container { max-width: 1000px; margin: 25px auto; padding: 0 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    input, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 5px; box-sizing: border-box; }
+    .btn-primary { background: #2563eb; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; }
+    .notice-item { border-bottom: 1px solid #e2e8f0; padding: 10px 0; display: flex; justify-content: space-between; align-items: start; }
+    .del-btn { background: #dc2626; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    .badge { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+    .admin { background: #fee2e2; color: #991b1b; }
+    .teacher { background: #fef3c7; color: #92400e; }
+    .student { background: #dbeafe; color: #1e40af; }
+  </style>
+</head>
+<body>
+
+<div class="navbar">
+  <div><strong>🛡️ Admin Panel</strong> | <span id="admin-name">Loading...</span></div>
+  <button class="logout-btn" onclick="logoutUser()">Logout</button>
+</div>
+
+<div class="container">
+  <!-- Notice Post Form -->
+  <div class="card">
+    <h3>📢 Naya Notice Post Karein</h3>
+    <form id="notice-form">
+      <input type="text" id="notice-title" placeholder="Notice Title (e.g. Kal School Band Rahega)" required>
+      <textarea id="notice-content" rows="3" placeholder="Poori Jankari likhein..." required></textarea>
+      <button type="submit" class="btn-primary">Publish Notice</button>
+    </form>
+    <h3 style="margin-top: 25px;">📋 Sabhi Notices</h3>
+    <div id="notices-list">Loading...</div>
+  </div>
+
+  <!-- Users Directory -->
+  <div class="card">
+    <h3>👥 Registered Users (Students & Teachers)</h3>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Naam</th><th>Role</th></tr>
+      </thead>
+      <tbody id="users-list"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let currentUser = null;
+
+  async function init() {
+    currentUser = await verifyAccess(['admin']);
+    if (!currentUser) return;
+
+    document.getElementById('admin-name').innerText = `${currentUser.full_name} (${currentUser.custom_id})`;
+    loadNotices();
+    loadUsers();
+  }
+
+  async function loadNotices() {
+    const { data } = await supabaseClient.from('notices').select('*').order('created_at', { ascending: false });
+    const list = document.getElementById('notices-list');
+    list.innerHTML = data.map(n => `
+      <div class="notice-item">
+        <div>
+          <strong>${n.title}</strong><br>
+          <small style="color:#475569">${n.content}</small><br>
+          <small style="color:#94a3b8">By: ${n.posted_by}</small>
+        </div>
+        <button class="del-btn" onclick="deleteNotice('${n.id}')">Delete</button>
+      </div>
+    `).join('') || '<p>Koi notice nahi hai.</p>';
+  }
+
+  async function deleteNotice(id) {
+    if (!confirm('Kya aap is notice ko delete karna chahte hain?')) return;
+    await supabaseClient.from('notices').delete().eq('id', id);
+    loadNotices();
+  }
+
+  document.getElementById('notice-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('notice-title').value;
+    const content = document.getElementById('notice-content').value;
+
+    await supabaseClient.from('notices').insert([{
+      title, content, posted_by: `${currentUser.full_name} (Admin)`
+    }]);
+
+    e.target.reset();
+    loadNotices();
+  });
+
+  async function loadUsers() {
+    const { data } = await supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
+    document.getElementById('users-list').innerHTML = data.map(u => `
+      <tr>
+        <td><strong>${u.custom_id}</strong></td>
+        <td>${u.full_name}</td>
+        <td><span class="badge ${u.role}">${u.role}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  init();
+</script>
+</body>
+</html>
